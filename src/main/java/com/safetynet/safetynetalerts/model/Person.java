@@ -1,13 +1,23 @@
 package com.safetynet.safetynetalerts.model;
 
+/**
+ * Représente une personne telle que décrite dans le fichier JSON (section "persons").
+ * Contient les informations d'identité et de contact de l'habitant.
+ */
 public class Person {
 
     private String firstName;
+
     private String lastName;
+
     private String address;
+
     private String city;
+
     private String zip;
+
     private String phone;
+
     private String email;
 
     public Person() {
@@ -69,3 +79,4 @@ public class Person {
         this.email = email;
     }
 }
+

@@ -2,13 +2,25 @@ package com.safetynet.safetynetalerts.dto;
 
 import java.util.List;
 
+/**
+ * DTO représentant la réponse complète de l'endpoint /firestation.
+ *
+ * Il contient :
+ *  - la liste des personnes desservies par une caserne
+ *  - le nombre d'adultes
+ *  - le nombre d'enfants
+ */
 public class FirestationPersonsResponseDto {
 
+    /** Liste des personnes couvertes par la caserne. */
     private List<PersonSummaryDto> persons;
+
+    /** Nombre total d'adultes. */
     private long adultCount;
+
+    /** Nombre total d'enfants. */
     private long childCount;
 
-    // Constructeur vide pour Jackson
     public FirestationPersonsResponseDto() {
     }
 

@@ -6,20 +6,31 @@ import com.safetynet.safetynetalerts.model.Firestation;
 import com.safetynet.safetynetalerts.model.MedicalRecord;
 import com.safetynet.safetynetalerts.model.Person;
 import com.safetynet.safetynetalerts.repository.DataRepository;
-import com.safetynet.safetynetalerts.util.DateUtil;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
+import java.time.Period;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/**
+ * Service métier pour la gestion des casernes de pompiers.
+ *
+ * Cette classe contient la logique de filtrage des données
+ * pour répondre aux besoins de l'endpoint /firestation.
+ */
 @Service
 public class FirestationService {
 
-    private static final Logger logger = LogManager.getLogger(FirestationService.class);
+    private static final Logger logger = LoggerFactory.getLogger(FirestationService.class);
+
+    /** Format des dates de naissance dans le JSON (MM/dd/yyyy). */
+    private static final DateTimeFormatter BIRTHDATE_FORMATTER =
+            DateTimeFormatter.ofPattern("MM/dd/yyyy");
 
     private final DataRepository dataRepository;
 
@@ -27,63 +38,71 @@ public class FirestationService {
         this.dataRepository = dataRepository;
     }
 
+    /**
+     * Récupère toutes les personnes couvertes par une caserne donnée,
+     * puis calcule le nombre d'adultes et d'enfants.
+     *
+     * @param stationNumber numéro de la caserne (ex : "1")
+     * @return DTO contenant la liste des personnes et les statistiques adultes/enfants
+     */
     public FirestationPersonsResponseDto getPersonsByStationNumber(String stationNumber) {
         logger.info("Requête reçue pour /firestation avec stationNumber={}", stationNumber);
 
-        // 1. Adresses couvertes par cette station
+        // 1) Récupérer les adresses couvertes par la caserne
         Set<String> addresses = dataRepository.getFirestations().stream()
                 .filter(f -> stationNumber.equals(f.getStation()))
                 .map(Firestation::getAddress)
                 .collect(Collectors.toSet());
 
-        logger.debug("Adresses couvertes par la station {} : {}", stationNumber, addresses);
-
-        // 2. Personnes habitant à ces adresses
+        // 2) Récupérer les personnes vivant à ces adresses
         List<Person> persons = dataRepository.getPersons().stream()
                 .filter(p -> addresses.contains(p.getAddress()))
-                .collect(Collectors.toList());
+                .toList();
 
-        logger.debug("Nombre de personnes trouvées pour la station {} : {}", stationNumber, persons.size());
-
-        // 3. Calcul adultes / enfants
-        List<MedicalRecord> medicalRecords = dataRepository.getMedicalrecords();
-
-        long childCount = persons.stream()
-                .filter(p -> isChild(p, medicalRecords))
-                .count();
-
-        long adultCount = persons.size() - childCount;
-
-        // 4. Transformation en DTO pour la réponse
+        // 3) Transformer les objets Person en DTO légers pour la réponse
         List<PersonSummaryDto> personDtos = persons.stream()
                 .map(p -> new PersonSummaryDto(
                         p.getFirstName(),
                         p.getLastName(),
                         p.getAddress(),
                         p.getPhone()))
-                .collect(Collectors.toList());
+                .toList();
 
-        FirestationPersonsResponseDto response =
-                new FirestationPersonsResponseDto(personDtos, adultCount, childCount);
+        // 4) Comptage des adultes / enfants
+        long adultCount = persons.stream()
+                .filter(this::isAdult)
+                .count();
 
-        logger.info("Réponse préparée pour /firestation station={} -> {} personnes (adultes={}, enfants={})",
+        long childCount = persons.size() - adultCount;
+
+        logger.info("Réponse préparée pour station={} -> {} personnes (adultes={}, enfants={})",
                 stationNumber, persons.size(), adultCount, childCount);
 
-        return response;
+        return new FirestationPersonsResponseDto(personDtos, adultCount, childCount);
     }
 
-    private boolean isChild(Person person, List<MedicalRecord> medicalRecords) {
-        Optional<MedicalRecord> optRecord = medicalRecords.stream()
+    /**
+     * Détermine si une personne est adulte à partir de son dossier médical.
+     * Si aucun dossier n'est trouvé, on considère la personne comme adulte par défaut.
+     *
+     * @param person personne à évaluer
+     * @return true si la personne a plus de 18 ans, false sinon
+     */
+    private boolean isAdult(Person person) {
+        MedicalRecord record = dataRepository.getMedicalrecords().stream()
                 .filter(m -> m.getFirstName().equals(person.getFirstName())
                         && m.getLastName().equals(person.getLastName()))
-                .findFirst();
+                .findFirst()
+                .orElse(null);
 
-        if (optRecord.isEmpty()) {
-            return false;
+        if (record == null) {
+            // Par défaut, si pas de dossier, on considère adulte
+            return true;
         }
 
-        MedicalRecord record = optRecord.get();
-        int age = DateUtil.calculateAge(record.getBirthdate());
-        return age <= 18;
+        LocalDate birthdate = LocalDate.parse(record.getBirthdate(), BIRTHDATE_FORMATTER);
+        int age = Period.between(birthdate, LocalDate.now()).getYears();
+
+        return age > 18;
     }
 }
