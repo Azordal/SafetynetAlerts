@@ -25,7 +25,6 @@ import java.util.stream.Collectors;
  * - /personInfo (et alias /personInfolastName)
  * - /communityEmail
  *
- * Objectif : rester compact (1 seule classe) tout en respectant le format des réponses.
  */
 @RestController
 public class AlertController {
